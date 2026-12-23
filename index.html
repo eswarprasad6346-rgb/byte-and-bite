@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>byte&amp;bite — Next-Gen Cloud Food Delivery</title>
+  <meta name="description" content="byte&amp;bite — Online food delivery platform powered by Flask, Amazon DynamoDB, EC2, IAM, and SNS. Interactive live preview.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23E04A2A'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-size='20' font-weight='700' text-anchor='middle' fill='white'%3Eb%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#home" class="brand" onclick="return SPA.nav('home')">
+        <span class="brand-mark">b</span>
+        <span>byte<span class="brand-amp">&amp;</span>bite</span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="Primary navigation">
+        <a href="#home" class="nav-link active" data-nav="home" onclick="return SPA.nav('home')">Discover</a>
+        <a href="#restaurants" class="nav-link" data-nav="restaurants" onclick="return SPA.nav('restaurants')">Restaurants</a>
+        <a href="#orders" class="nav-link" data-nav="orders" onclick="return SPA.nav('orders')">Orders</a>
+        <a href="#partner" class="nav-link" data-nav="partner" onclick="return SPA.nav('partner')">Partner Console</a>
+        <a href="#notifications" class="nav-link" data-nav="notifications" onclick="return SPA.nav('notifications')">SNS Alerts</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="#notifications" class="mode-chip" onclick="return SPA.nav('notifications')" title="Live browser demo backed by localStorage (Full Flask + AWS source on GitHub)">
+          <span class="dot"></span>
+          Demo Mode
+        </a>
+
+        <a href="https://github.com/eswarprasad6346-rgb/byte-and-bite" target="_blank" rel="noopener" class="account-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.05.78 2.12v3.14c0 .31.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          <span class="account-label">GitHub</span>
+        </a>
+
+        <button type="button" class="cart-btn" id="openCartBtn" onclick="SPA.toggleBag(true)" aria-label="Open bag">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          <span>Bag</span>
+          <span class="cart-badge" id="navBagCount">0</span>
+        </button>
+
+        <button type="button" class="mobile-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')" aria-label="Toggle menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="appRoot"></main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="#home" class="brand" style="margin-bottom:10px;" onclick="return SPA.nav('home')">
+            <span class="brand-mark">b</span>
+            <span>byte<span class="brand-amp">&amp;</span>bite</span>
+          </a>
+          <p style="font-size:0.88rem;color:var(--ink-secondary);max-width:310px;margin:8px 0 0;">
+            Next-gen online food delivery engineered with Flask, Boto3, Amazon DynamoDB, EC2, IAM Instance Profiles, and Amazon SNS.
+          </p>
+        </div>
+        <div>
+          <h4>Explore</h4>
+          <a href="#home" onclick="return SPA.nav('home')">Discover</a>
+          <a href="#restaurants" onclick="return SPA.nav('restaurants')">All Restaurants</a>
+          <a href="#orders" onclick="return SPA.nav('orders')">Track Orders</a>
+        </div>
+        <div>
+          <h4>Platform</h4>
+          <a href="#partner" onclick="return SPA.nav('partner')">Partner Console</a>
+          <a href="#notifications" onclick="return SPA.nav('notifications')">SNS Alert Feed</a>
+          <a href="javascript:void(0)" onclick="SPA.resetDemo()">Reset Demo Data</a>
+        </div>
+        <div>
+          <h4>Source Code</h4>
+          <a href="https://github.com/eswarprasad6346-rgb/byte-and-bite" target="_blank" rel="noopener">GitHub Repository</a>
+          <a href="#partner" onclick="return SPA.nav('partner', 'cloud-tab')">DynamoDB Schema</a>
+          <a href="https://github.com/eswarprasad6346-rgb/byte-and-bite/blob/main/aws/iam-policy.json" target="_blank" rel="noopener">IAM Policy JSON</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 byte&amp;bite Cloud Kitchens · Live Browser Preview (localStorage persistence)</span>
+        <span>Flask + Boto3 Backend · Zero hardcoded AWS credentials</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Overlay & Bag Drawer -->
+  <div class="overlay" id="globalOverlay" onclick="SPA.closeOverlays()"></div>
+  <aside class="drawer" id="cartDrawer" aria-label="Shopping bag">
+    <div class="drawer-head">
+      <h3>Your Bag</h3>
+      <button type="button" class="close-btn" onclick="SPA.closeOverlays()" aria-label="Close bag">×</button>
+    </div>
+    <div class="drawer-body" id="cartDrawerBody"></div>
+    <div class="drawer-foot" id="cartDrawerFoot"></div>
+  </aside>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
