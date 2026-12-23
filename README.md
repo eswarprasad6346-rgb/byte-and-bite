@@ -4,6 +4,32 @@ A full-stack online food delivery platform built with **Python + Flask**, **Boto
 
 Runs out of the box locally in **Local Demo Mode** (persistent JSON storage in `instance/demo_data.json` + local SNS simulation), and switches seamlessly to **AWS Live Mode** on EC2 with an attached IAM Instance Profile—with zero hardcoded AWS credentials.
 
+**Live Interactive Demo:** https://eswarprasad6346-rgb.github.io/byte-and-bite/
+
+---
+
+## Screenshots
+
+### Homepage & Discovery
+![byte&bite Homepage](docs/screenshots/01_homepage.png)
+
+### Restaurant Menu & Slide-Over Bag Drawer (Live GST Math)
+![Restaurant Menu and Bag Drawer](docs/screenshots/02_restaurant_menu_bag.png)
+
+### Live 5-Step Order Tracker, Rider Dispatch & Receipt
+![Order Tracker Detail](docs/screenshots/03_order_tracker.png)
+
+### Partner & Cloud Operations Console (CRUD & DynamoDB Schema)
+![Partner Console](docs/screenshots/04_partner_console.png)
+
+### Amazon SNS Alert Feed & JSON Payloads
+![Amazon SNS Alert Feed](docs/screenshots/05_sns_alerts.png)
+
+### Mobile Responsive View
+<p align="center">
+  <img src="docs/screenshots/06_mobile_home.png" alt="byte&bite Mobile Homepage" width="320" />
+</p>
+
 ---
 
 ## 1. Problem Statement
