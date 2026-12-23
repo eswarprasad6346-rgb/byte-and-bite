@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order.order_id }} — Live Tracker | byte&amp;bite{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container" style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;">
+    <div>
+      <a href="{{ url_for('page_orders') }}" style="font-size:0.84rem;font-weight:700;color:var(--ink-muted);">← Back to orders</a>
+      <h1 style="margin-top:4px;">{{ order.restaurant_name }}</h1>
+      <p class="mono" style="font-size:0.85rem;">Order ID: {{ order.order_id }}</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span id="liveStatusBadge" class="status-badge status-{{ order.status|lower|replace(' ', '-') }}" style="font-size:0.86rem;padding:7px 14px;">{{ order.status }}</span>
+      <button type="button" class="btn btn-outline btn-sm" onclick="BB.reorder('{{ order.order_id }}')">Reorder</button>
+      {% if order.status in ['Placed', 'Confirmed'] %}
+      <button type="button" class="btn btn-danger btn-sm" id="cancelOrderBtn" onclick="cancelOrder()">Cancel Order</button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<section class="section" style="padding-top:0;">
+  <div class="container">
+    <div class="checkout-grid">
+      <div>
+        <div class="card" style="margin-bottom:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h3 class="card-title" style="margin:0;">Live Delivery Progress</h3>
+            <span id="etaLabel" style="font-weight:800;color:var(--accent);font-size:0.95rem;">
+              {% if order.status == 'Delivered' %}Arrived safely{% elif order.status == 'Cancelled' %}Order cancelled{% else %}Est. {{ order.eta_minutes }} mins away{% endif %}
+            </span>
+          </div>
+
+          {% if order.status != 'Cancelled' %}
+          {% set current_idx = order_statuses.index(order.status) if order.status in order_statuses else 0 %}
+          <div class="tracker-steps" id="trackerSteps">
+            {% for st in order_statuses %}
+            {% set sidx = loop.index0 %}
+            <div class="tracker-step {{ 'done' if sidx < current_idx else ('current' if sidx == current_idx else '') }}">
+              <div class="step-circle">{{ '✓' if sidx < current_idx else loop.index }}</div>
+              <div class="step-label">{{ st }}</div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="alert alert-error" style="margin-top:16px;">
+            This order was cancelled.{% if order.cancel_reason %} Reason: {{ order.cancel_reason }}{% endif %}
+          </div>
+          {% endif %}
+
+          {% if order.status not in ['Delivered', 'Cancelled'] %}
+          <div style="margin-top:18px;padding:12px 14px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <span style="font-size:0.84rem;color:var(--ink-secondary);">Simulate kitchen/rider milestone (triggers Amazon SNS alert):</span>
+            <button type="button" class="btn btn-dark btn-sm" id="advanceStepBtn" onclick="advanceOrderStatus()">Advance Status →</button>
+          </div>
+          {% endif %}
+        </div>
+
+        {% if order.rider %}
+        <div class="card" style="margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.74rem;font-weight:700;color:var(--ink-muted);text-transform:uppercase;">Assigned Rider</div>
+            <strong style="font-size:1.05rem;">{{ order.rider.name }}</strong>
+            <div style="font-size:0.86rem;color:var(--ink-secondary);">{{ order.rider.vehicle }}</div>
+          </div>
+          <span class="mono" style="font-size:0.86rem;font-weight:700;color:var(--veg);">{{ order.rider.phone }}</span>
+        </div>
+        {% endif %}
+
+        <div class="card" style="margin-bottom:20px;">
+          <h3 class="card-title">Status Timeline</h3>
+          <ul class="timeline-list" id="timelineList">
+            {% for h in order.status_history|reverse %}
+            <li>
+              <strong>{{ h.status }}</strong>
+              <span style="font-size:0.78rem;color:var(--ink-muted);margin-left:8px;">{{ h.timestamp[:19].replace('T', ' ') }} UTC</span>
+              <div style="font-size:0.87rem;color:var(--ink-secondary);">{{ h.note }}</div>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 class="card-title" style="margin:0;">SNS Alerts for This Order</h3>
+            <a href="{{ url_for('page_notifications') }}" style="font-size:0.82rem;font-weight:700;color:var(--accent);">Open full feed →</a>
+          </div>
+          <div id="orderNotifList">
+            {% for n in notifications %}
+            <div style="padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:10px;background:var(--bg);">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <strong class="mono" style="font-size:0.78rem;">{{ n.event_type }}</strong>
+                <span class="status-badge status-{{ n.status|lower }}">{{ n.status }}</span>
+              </div>
+              <div style="font-size:0.86rem;color:var(--ink);font-weight:600;">{{ n.subject }}</div>
+              <div style="font-size:0.82rem;color:var(--ink-secondary);margin-top:2px;">{{ n.message }}</div>
+            </div>
+            {% else %}
+            <p style="color:var(--ink-muted);font-size:0.88rem;margin:0;">No SNS notifications recorded for this order yet.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card" style="position:sticky;top:92px;">
+          <h3 class="card-title">Order Receipt</h3>
+          {% for i in order['items'] %}
+          <div class="bill-line">
+            <span><span class="diet-dot {{ '' if i.is_veg else 'nonveg' }}" style="vertical-align:middle;margin-right:6px;"></span>{{ i.quantity }}× {{ i.name }}</span>
+            <span>₹{{ '%.2f'|format(i.price * i.quantity) }}</span>
+          </div>
+          {% endfor %}
+          <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;">
+          <div class="bill-line"><span>Subtotal</span><span>₹{{ '%.2f'|format(order.subtotal) }}</span></div>
+          {% if order.discount and order.discount > 0 %}
+          <div class="bill-line discount"><span>Promo ({{ order.promo_code }})</span><span>−₹{{ '%.2f'|format(order.discount) }}</span></div>
+          {% endif %}
+          <div class="bill-line"><span>Delivery fee</span><span>{{ 'Free' if order.delivery_fee == 0 else '₹' ~ '%.2f'|format(order.delivery_fee) }}</span></div>
+          <div class="bill-line"><span>GST (5%)</span><span>₹{{ '%.2f'|format(order.tax) }}</span></div>
+          {% if order.tip and order.tip > 0 %}
+          <div class="bill-line"><span>Rider tip</span><span>₹{{ '%.2f'|format(order.tip) }}</span></div>
+          {% endif %}
+          <div class="bill-total"><span>Total ({{ order.payment_method }})</span><span>₹{{ '%.2f'|format(order.total) }}</span></div>
+
+          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);font-size:0.85rem;">
+            <div style="font-weight:700;margin-bottom:4px;">Deliver to</div>
+            <div style="color:var(--ink-secondary);">{{ order.customer_name }}</div>
+            <div style="color:var(--ink-secondary);">{{ order.delivery_address }}</div>
+            <div style="color:var(--ink-muted);margin-top:4px;">{{ order.customer_email }}</div>
+            {% if order.instructions %}
+            <div style="margin-top:8px;padding:8px 10px;background:var(--surface-alt);border-radius:var(--radius-xs);color:var(--ink-secondary);">Note: {{ order.instructions }}</div>
+            {% endif %}
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ORDER_ID = "{{ order.order_id }}";
+const STATUSES = {{ order_statuses|tojson }};
+let currentStatus = "{{ order.status }}";
+
+async function advanceOrderStatus() {
+  const idx = STATUSES.indexOf(currentStatus);
+  if (idx < 0 || idx >= STATUSES.length - 1) return;
+  const next = STATUSES[idx + 1];
+  const btn = document.getElementById('advanceStepBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await BB.api(`/api/orders/${encodeURIComponent(ORDER_ID)}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: next }),
+    });
+    BB.toast(`${res.message} SNS alert emitted!`, 'success');
+    setTimeout(() => window.location.reload(), 450);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function cancelOrder() {
+  const reason = window.prompt('Reason for cancellation:', 'Changed my mind');
+  if (reason === null) return;
+  try {
+    const res = await BB.api(`/api/orders/${encodeURIComponent(ORDER_ID)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+    BB.toast(res.message, 'success');
+    setTimeout(() => window.location.reload(), 450);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+</script>
+{% endblock %}

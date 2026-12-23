@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — {{ title }} | byte&amp;bite{% endblock %}
+
+{% block content %}
+<section class="section">
+  <div class="container" style="max-width:620px;">
+    <div class="empty-state" style="padding:64px 28px;">
+      <div class="mono" style="font-size:2.4rem;font-weight:800;color:var(--accent);margin-bottom:8px;">{{ code }}</div>
+      <h1 style="margin:0 0 10px;">{{ title }}</h1>
+      <p>{{ message }}</p>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+        <a href="{{ url_for('page_index') }}" class="btn btn-primary">Back to Home</a>
+        <a href="{{ url_for('page_restaurants') }}" class="btn btn-outline">Browse Kitchens</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,39 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ByteBiteDynamoDBTablesAccess",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:DescribeTable",
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:Query",
+        "dynamodb:Scan"
+      ],
+      "Resource": [
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_users",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_users/index/*",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_restaurants",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_menu_items",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_orders",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_orders/index/*",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_reviews",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_notifications",
+        "arn:aws:dynamodb:ap-south-1:<ACCOUNT_ID>:table/bytebite_carts"
+      ]
+    },
+    {
+      "Sid": "ByteBiteSNSPublishAccess",
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish"
+      ],
+      "Resource": [
+        "arn:aws:sns:ap-south-1:<ACCOUNT_ID>:bytebite-order-events"
+      ]
+    }
+  ]
+}

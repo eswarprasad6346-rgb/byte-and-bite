@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}{{ restaurant.name }} — Menu &amp; Reviews | byte&amp;bite{% endblock %}
+{% block description %}{{ restaurant.tagline }} Order online from {{ restaurant.name }} on byte&amp;bite.{% endblock %}
+
+{% block content %}
+<section class="rest-hero">
+  <div class="container rest-hero-grid">
+    <div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+        <a href="{{ url_for('page_restaurants') }}" style="font-size:0.84rem;font-weight:700;color:var(--ink-muted);">← All kitchens</a>
+        <span class="status-badge {{ 'status-delivered' if restaurant.is_open else 'status-cancelled' }}">
+          {{ 'Open for delivery' if restaurant.is_open else 'Closed' }}
+        </span>
+      </div>
+      <h1>{{ restaurant.name }}</h1>
+      <p style="font-size:1.02rem;color:var(--ink-secondary);margin:0 0 10px;">{{ restaurant.tagline }}</p>
+      <p style="font-size:0.9rem;color:var(--ink-muted);margin:0;max-width:600px;">{{ restaurant.description }}</p>
+
+      <div class="rest-info-strip">
+        <span class="rating-pill" id="restRatingBadge">★ {{ restaurant.rating }} ({{ restaurant.review_count }})</span>
+        <span>⏱ {{ restaurant.delivery_time_min }} mins ETA</span>
+        <span>🛵 ₹{{ restaurant.delivery_fee|int }} delivery</span>
+        <span>Min order ₹{{ restaurant.min_order|int }}</span>
+        <span>📍 {{ restaurant.address }}</span>
+      </div>
+    </div>
+
+    <div class="rest-hero-img">
+      <img src="{{ restaurant.image_url }}" alt="{{ restaurant.name }}">
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:24px;">
+      <div class="chip-row">
+        {% for cat in categories.keys() %}
+        <a href="#cat-{{ loop.index }}" class="filter-chip">{{ cat }}</a>
+        {% endfor %}
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="menuSearch" class="input" style="width:220px;" placeholder="Filter dishes..." oninput="filterMenuCards()">
+        <label class="check-label"><input type="checkbox" id="vegOnlyFilter" onchange="filterMenuCards()"> Veg only</label>
+      </div>
+    </div>
+
+    {% for cat, items in categories.items() %}
+    <div class="category-block" id="cat-{{ loop.index }}">
+      <h2 class="category-title">{{ cat }} <span>{{ items|length }} item(s)</span></h2>
+      <div class="menu-list">
+        {% for item in items %}
+        <article class="menu-item-card {{ '' if item.is_available else 'unavailable' }}"
+                 data-name="{{ item.name|lower }} {{ item.description|lower }}"
+                 data-veg="{{ 'true' if item.is_veg else 'false' }}">
+          <div class="menu-item-info">
+            <div class="menu-item-tags">
+              <span class="diet-dot {{ '' if item.is_veg else 'nonveg' }}"></span>
+              {% if item.is_bestseller %}<span class="mini-tag bestseller">Bestseller</span>{% endif %}
+              {% if item.is_spicy %}<span class="mini-tag spicy">Spicy</span>{% endif %}
+              {% if not item.is_available %}<span class="mini-tag soldout">Sold out</span>{% endif %}
+            </div>
+            <h4>{{ item.name }}</h4>
+            <div>
+              <span class="price">₹{{ item.price|int }}</span>
+              {% if item.original_price and item.original_price > item.price %}
+              <span class="price-old">₹{{ item.original_price|int }}</span>
+              {% endif %}
+            </div>
+            <p>{{ item.description }}</p>
+            <div class="menu-item-meta">
+              {{ item.calories }} kcal · Prep ~{{ item.prep_time_min }} min
+            </div>
+          </div>
+          <div class="menu-item-right">
+            <img src="{{ item.image_url }}" alt="{{ item.name }}">
+            {% if item.is_available and restaurant.is_open %}
+            <button type="button" class="btn btn-primary btn-sm btn-block" id="addBtn-{{ item.item_id }}" onclick="BB.addToCart('{{ item.item_id }}', '{{ restaurant.restaurant_id }}', 1, false)">+ Add</button>
+            {% else %}
+            <button type="button" class="btn btn-outline btn-sm btn-block" disabled>Unavailable</button>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h3>No menu items yet</h3>
+      <p>Partners can add dishes anytime from the Partner Console.</p>
+      <a href="{{ url_for('page_partner') }}" class="btn btn-primary">Open Partner Console</a>
+    </div>
+    {% endfor %}
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:40px 0;">
+
+    <div class="reviews-layout">
+      <div>
+        <h2 style="margin:0 0 16px;">Customer Reviews</h2>
+        <div id="reviewsList">
+          {% for rev in reviews %}
+          <div class="review-card">
+            <div class="review-top">
+              <strong>{{ rev.user_name }}</strong>
+              <span class="rating-pill">★ {{ rev.rating }}</span>
+            </div>
+            <p style="margin:0 0 6px;font-size:0.9rem;color:var(--ink-secondary);">{{ rev.comment }}</p>
+            <div class="review-date">{{ rev.created_at[:10] }}</div>
+          </div>
+          {% else %}
+          <div class="empty-state"><p style="margin:0;">No reviews yet. Be the first to rate {{ restaurant.name }}!</p></div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Leave a Review</h3>
+        <form id="reviewForm" onsubmit="submitReview(event)">
+          {% if not current_user %}
+          <div class="form-group">
+            <label for="revName">Your Name</label>
+            <input type="text" id="revName" class="input" placeholder="e.g. Rohan" required>
+          </div>
+          {% endif %}
+          <div class="form-group">
+            <label for="revRating">Rating</label>
+            <select id="revRating" class="select">
+              <option value="5">★★★★★ — Exceptional (5)</option>
+              <option value="4">★★★★ — Great (4)</option>
+              <option value="3">★★★ — Good (3)</option>
+              <option value="2">★★ — Needs work (2)</option>
+              <option value="1">★ — Poor (1)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="revComment">Your Experience</label>
+            <textarea id="revComment" class="textarea" placeholder="Tell others about packaging, freshness, and taste..." required></textarea>
+          </div>
+          <button type="submit" class="btn btn-dark btn-block">Post Review</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const RESTAURANT_ID = "{{ restaurant.restaurant_id }}";
+
+function filterMenuCards() {
+  const q = document.getElementById('menuSearch').value.trim().toLowerCase();
+  const vegOnly = document.getElementById('vegOnlyFilter').checked;
+  document.querySelectorAll('.menu-item-card').forEach(card => {
+    const matchText = !q || card.dataset.name.includes(q);
+    const matchVeg = !vegOnly || card.dataset.veg === 'true';
+    card.style.display = (matchText && matchVeg) ? 'flex' : 'none';
+  });
+}
+
+async function submitReview(e) {
+  e.preventDefault();
+  const payload = {
+    rating: Number(document.getElementById('revRating').value),
+    comment: document.getElementById('revComment').value.trim(),
+  };
+  const nameEl = document.getElementById('revName');
+  if (nameEl) payload.user_name = nameEl.value.trim();
+
+  try {
+    const res = await BB.api(`/api/restaurants/${encodeURIComponent(RESTAURANT_ID)}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const list = document.getElementById('reviewsList');
+    const html = `
+      <div class="review-card">
+        <div class="review-top">
+          <strong>${BB.esc(res.review.user_name)}</strong>
+          <span class="rating-pill">★ ${res.review.rating}</span>
+        </div>
+        <p style="margin:0 0 6px;font-size:0.9rem;color:var(--ink-secondary);">${BB.esc(res.review.comment)}</p>
+        <div class="review-date">${BB.esc(res.review.created_at.slice(0, 10))}</div>
+      </div>`;
+    list.innerHTML = html + list.innerHTML;
+    document.getElementById('restRatingBadge').textContent = `★ ${res.restaurant.rating} (${res.restaurant.review_count})`;
+    document.getElementById('reviewForm').reset();
+    BB.toast(res.message || 'Review added!', 'success');
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+</script>
+{% endblock %}

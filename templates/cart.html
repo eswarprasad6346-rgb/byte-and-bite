@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}Checkout Bag — byte&amp;bite{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container">
+    <h1>Checkout Bag</h1>
+    <p>Review your dishes, apply promo savings, and confirm delivery details.</p>
+  </div>
+</div>
+
+<section class="section" style="padding-top:0;">
+  <div class="container" id="checkoutRoot">
+    {% if not cart['items'] %}
+    <div class="empty-state">
+      <h3>Your bag is currently empty</h3>
+      <p>Discover curated kitchens and add dishes to place your order.</p>
+      <a href="{{ url_for('page_restaurants') }}" class="btn btn-primary btn-lg">Explore Restaurants</a>
+    </div>
+    {% else %}
+    <div class="checkout-grid">
+      <div>
+        <div class="card" style="margin-bottom:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div>
+              <div style="font-size:0.74rem;font-weight:700;color:var(--ink-muted);text-transform:uppercase;">Kitchen</div>
+              <h3 style="margin:0;"><a href="{{ url_for('page_restaurant_detail', restaurant_id=cart.restaurant_id) }}">{{ cart.restaurant_name }}</a></h3>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="BB.clearCart()">Clear bag</button>
+          </div>
+          <div id="checkoutItems"></div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Delivery &amp; Contact Details</h3>
+          <form id="checkoutForm" onsubmit="placeOrder(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="coName">Full Name</label>
+                <input type="text" id="coName" class="input" value="{{ current_user.name if current_user else '' }}" placeholder="Ananya Sharma" required>
+              </div>
+              <div class="form-group">
+                <label for="coPhone">Phone Number</label>
+                <input type="tel" id="coPhone" class="input" value="{{ current_user.phone if current_user else '' }}" placeholder="+91 98450 11223">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="coEmail">Email (for SNS order alerts)</label>
+              <input type="email" id="coEmail" class="input" value="{{ current_user.email if current_user else '' }}" placeholder="you@bytebite.app" required>
+            </div>
+            {% if current_user and current_user.addresses %}
+            <div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap;">
+              {% for a in current_user.addresses %}
+              <button type="button" class="pill-btn" onclick="document.getElementById('coAddress').value='{{ (a.line ~ ', ' ~ a.city ~ ' ' ~ a.pincode)|e }}'">
+                Use {{ a.label }}
+              </button>
+              {% endfor %}
+            </div>
+            {% endif %}
+            <div class="form-group">
+              <label for="coAddress">Full Delivery Address</label>
+              <textarea id="coAddress" class="textarea" placeholder="Flat/House no, building, street, landmark, pincode" required>{{ (current_user.addresses[0].line ~ ', ' ~ current_user.addresses[0].city ~ ' ' ~ current_user.addresses[0].pincode) if (current_user and current_user.addresses) else '' }}</textarea>
+            </div>
+            <div class="form-group">
+              <label for="coInstructions">Delivery Instructions (optional)</label>
+              <input type="text" id="coInstructions" class="input" placeholder="Leave at door, ring bell once, extra napkins...">
+            </div>
+
+            <div class="form-group">
+              <label>Rider Tip</label>
+              <div class="tip-pills" id="tipPills">
+                <button type="button" class="pill-btn active" data-tip="0" onclick="selectTip(this)">No tip</button>
+                <button type="button" class="pill-btn" data-tip="20" onclick="selectTip(this)">₹20</button>
+                <button type="button" class="pill-btn" data-tip="40" onclick="selectTip(this)">₹40</button>
+                <button type="button" class="pill-btn" data-tip="60" onclick="selectTip(this)">₹60</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Payment Method</label>
+              <div class="payment-pills" id="paymentPills">
+                <button type="button" class="pill-btn active" data-pay="UPI" onclick="selectPayment(this)">UPI Instant</button>
+                <button type="button" class="pill-btn" data-pay="Card" onclick="selectPayment(this)">Credit / Debit Card</button>
+                <button type="button" class="pill-btn" data-pay="Cash on Delivery" onclick="selectPayment(this)">Cash on Delivery</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg" id="placeOrderBtn">Place Order</button>
+          </form>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card" style="position:sticky;top:92px;">
+          <h3 class="card-title">Apply Promo Code</h3>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <input type="text" id="promoInput" class="input mono" placeholder="BYTE20" value="{{ cart.promo_code }}">
+            <button type="button" class="btn btn-dark" onclick="applyPromo()">Apply</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px;">
+            {% for p in promo_codes %}
+            <button type="button" class="filter-chip" style="padding:5px 10px;font-size:0.76rem;" onclick="applyPromoCode('{{ p.code }}')">{{ p.code }}</button>
+            {% endfor %}
+          </div>
+
+          <h3 class="card-title" style="padding-top:12px;border-top:1px solid var(--border);">Bill Summary</h3>
+          <div id="checkoutBill"></div>
+
+          <div style="margin-top:16px;padding:12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.8rem;color:var(--ink-secondary);">
+            Placing this order saves the record to <strong>{{ 'Amazon DynamoDB' if app_mode == 'aws' else 'instance/demo_data.json' }}</strong> and dispatches an <strong>ORDER_PLACED</strong> notification via Amazon SNS.
+          </div>
+        </div>
+      </aside>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentCart = {{ cart|tojson }};
+let selectedTip = 0;
+let selectedPayment = 'UPI';
+
+function renderCheckout(cart) {
+  currentCart = cart;
+  const root = document.getElementById('checkoutRoot');
+  if (!cart.items || cart.items.length === 0) {
+    root.innerHTML = `<div class="empty-state"><h3>Your bag is currently empty</h3><p>Discover curated kitchens and add dishes to place your order.</p><a href="/restaurants" class="btn btn-primary btn-lg">Explore Restaurants</a></div>`;
+    return;
+  }
+  const itemsEl = document.getElementById('checkoutItems');
+  if (itemsEl) {
+    itemsEl.innerHTML = cart.items.map(i => `
+      <div class="cart-item-row">
+        <img src="${BB.esc(i.image_url || '/static/images/hero_feast.jpg')}" alt="${BB.esc(i.name)}">
+        <div class="cart-item-meta">
+          <h4 style="display:flex;align-items:center;gap:6px;"><span class="diet-dot ${i.is_veg ? '' : 'nonveg'}"></span>${BB.esc(i.name)}</h4>
+          <span>${BB.money(i.price)} × ${i.quantity} = <strong>${BB.money(i.price * i.quantity)}</strong></span>
+        </div>
+        <div class="qty-stepper">
+          <button type="button" onclick="BB.setCartQty('${BB.esc(i.item_id)}', ${i.quantity - 1})">−</button>
+          <span>${i.quantity}</span>
+          <button type="button" onclick="BB.setCartQty('${BB.esc(i.item_id)}', ${i.quantity + 1})">+</button>
+        </div>
+      </div>`).join('');
+  }
+  const billEl = document.getElementById('checkoutBill');
+  if (billEl) {
+    const finalTotal = Number(cart.total || 0) + Number(selectedTip || 0);
+    billEl.innerHTML = `
+      <div class="bill-line"><span>Item subtotal</span><span>${BB.money(cart.subtotal)}</span></div>
+      ${cart.discount > 0 ? `<div class="bill-line discount"><span>Promo (${BB.esc(cart.promo_code)})</span><span>−${BB.money(cart.discount)}</span></div>` : ''}
+      <div class="bill-line"><span>Delivery fee</span><span>${cart.delivery_fee === 0 ? 'Free' : BB.money(cart.delivery_fee)}</span></div>
+      <div class="bill-line"><span>GST (5%)</span><span>${BB.money(cart.tax)}</span></div>
+      ${selectedTip > 0 ? `<div class="bill-line"><span>Rider tip</span><span>${BB.money(selectedTip)}</span></div>` : ''}
+      <div class="bill-total"><span>Total to Pay</span><span>${BB.money(finalTotal)}</span></div>`;
+  }
+  const btn = document.getElementById('placeOrderBtn');
+  if (btn) {
+    btn.textContent = `Place Order · ${BB.money(Number(cart.total || 0) + Number(selectedTip || 0))}`;
+  }
+}
+
+window.onCartUpdated = renderCheckout;
+
+function selectTip(el) {
+  selectedTip = Number(el.dataset.tip || 0);
+  document.querySelectorAll('#tipPills .pill-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderCheckout(currentCart);
+}
+
+function selectPayment(el) {
+  selectedPayment = el.dataset.pay;
+  document.querySelectorAll('#paymentPills .pill-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+async function applyPromo() {
+  await applyPromoCode(document.getElementById('promoInput').value.trim());
+}
+
+async function applyPromoCode(code) {
+  document.getElementById('promoInput').value = code;
+  try {
+    const res = await BB.api('/api/cart/promo', { method: 'POST', body: JSON.stringify({ code }) });
+    renderCheckout(res);
+    BB.renderDrawerCart(res);
+    BB.toast(res.message, 'success');
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function placeOrder(e) {
+  e.preventDefault();
+  const btn = document.getElementById('placeOrderBtn');
+  btn.disabled = true;
+  btn.textContent = 'Placing order...';
+  const payload = {
+    customer_name: document.getElementById('coName').value.trim(),
+    customer_phone: document.getElementById('coPhone').value.trim(),
+    customer_email: document.getElementById('coEmail').value.trim(),
+    delivery_address: document.getElementById('coAddress').value.trim(),
+    instructions: document.getElementById('coInstructions').value.trim(),
+    promo_code: document.getElementById('promoInput').value.trim(),
+    tip: selectedTip,
+    payment_method: selectedPayment,
+  };
+  try {
+    const res = await BB.api('/api/orders', { method: 'POST', body: JSON.stringify(payload) });
+    BB.toast(res.message || 'Order placed!', 'success');
+    window.location.href = `/orders/${encodeURIComponent(res.order.order_id)}`;
+  } catch (err) {
+    BB.toast(err.message, 'error');
+    btn.disabled = false;
+    renderCheckout(currentCart);
+  }
+}
+
+renderCheckout(currentCart);
+</script>
+{% endblock %}

@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}All Restaurants — byte&amp;bite{% endblock %}
+{% block description %}Filter and search byte&amp;bite partner restaurants by cuisine, delivery ETA, rating, and availability.{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container">
+    <h1>Explore Kitchens</h1>
+    <p>Filter by cuisine, delivery speed, or search any dish across all partner menus.</p>
+  </div>
+</div>
+
+<section class="section" style="padding-top:0;">
+  <div class="container">
+    <div class="card" style="padding:16px 20px;margin-bottom:22px;">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+        <input type="text" id="dirSearch" class="input" style="flex:1;min-width:220px;" placeholder="Search restaurants, cuisines, or dishes..." value="{{ request.args.get('q', '') }}">
+        <select id="dirCuisine" class="select" style="width:auto;min-width:170px;">
+          <option value="all">All Cuisines</option>
+          {% for c in cuisines %}
+          <option value="{{ c }}">{{ c }}</option>
+          {% endfor %}
+        </select>
+        <select id="dirSort" class="select" style="width:auto;min-width:160px;">
+          <option value="featured">Sort: Featured</option>
+          <option value="rating">Sort: Highest Rated</option>
+          <option value="time">Sort: Fastest Delivery</option>
+          <option value="fee">Sort: Lowest Fee</option>
+        </select>
+        <label class="check-label">
+          <input type="checkbox" id="dirOpenOnly"> Open now
+        </label>
+        <button type="button" class="btn btn-primary" onclick="loadRestaurants()">Apply</button>
+      </div>
+    </div>
+
+    <div style="margin-bottom:14px;font-size:0.88rem;color:var(--ink-secondary);" id="dirCount">
+      Showing {{ restaurants|length }} kitchen(s)
+    </div>
+
+    <div class="restaurant-grid" id="dirGrid">
+      {% for r in restaurants %}
+      <a href="{{ url_for('page_restaurant_detail', restaurant_id=r.restaurant_id) }}" class="rest-card">
+        <div class="rest-media">
+          <img src="{{ r.image_url }}" alt="{{ r.name }}">
+          <span class="rest-badge-tl">{{ r.cuisine }}</span>
+          <span class="rest-badge-br">{{ r.delivery_time_min }} mins</span>
+          {% if not r.is_open %}<div class="rest-closed-overlay">Currently Closed</div>{% endif %}
+        </div>
+        <div class="rest-body">
+          <div class="rest-title-row">
+            <h3>{{ r.name }}</h3>
+            <span class="rating-pill">★ {{ r.rating }}</span>
+          </div>
+          <p class="rest-tagline">{{ r.tagline }}</p>
+          <div class="rest-meta-row">
+            <span>{{ r.address }} · {{ r.price_tier }}</span>
+            <span>₹{{ r.delivery_fee|int }} fee</span>
+          </div>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let dirTimer = null;
+async function loadRestaurants() {
+  const q = document.getElementById('dirSearch').value.trim();
+  const cuisine = document.getElementById('dirCuisine').value;
+  const sort = document.getElementById('dirSort').value;
+  const openOnly = document.getElementById('dirOpenOnly').checked;
+  const params = new URLSearchParams({ q, cuisine, sort, open: openOnly });
+
+  try {
+    const res = await BB.api(`/api/restaurants?${params.toString()}`);
+    const grid = document.getElementById('dirGrid');
+    document.getElementById('dirCount').textContent = `Showing ${res.count} kitchen(s)`;
+    if (!res.restaurants.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>No kitchens matched</h3><p>Try clearing your search or picking another cuisine.</p><button class="btn btn-outline" onclick="resetDir()">Reset filters</button></div>`;
+      return;
+    }
+    grid.innerHTML = res.restaurants.map(r => `
+      <a href="/restaurant/${BB.esc(r.restaurant_id)}" class="rest-card">
+        <div class="rest-media">
+          <img src="${BB.esc(r.image_url)}" alt="${BB.esc(r.name)}">
+          <span class="rest-badge-tl">${BB.esc(r.cuisine)}</span>
+          <span class="rest-badge-br">${r.delivery_time_min} mins</span>
+          ${r.is_open ? '' : '<div class="rest-closed-overlay">Currently Closed</div>'}
+        </div>
+        <div class="rest-body">
+          <div class="rest-title-row">
+            <h3>${BB.esc(r.name)}</h3>
+            <span class="rating-pill">★ ${r.rating}</span>
+          </div>
+          <p class="rest-tagline">${BB.esc(r.tagline)}</p>
+          <div class="rest-meta-row">
+            <span>${BB.esc(r.address)} · ${BB.esc(r.price_tier)}</span>
+            <span>₹${Math.round(r.delivery_fee)} fee</span>
+          </div>
+        </div>
+      </a>`).join('');
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+function resetDir() {
+  document.getElementById('dirSearch').value = '';
+  document.getElementById('dirCuisine').value = 'all';
+  document.getElementById('dirSort').value = 'featured';
+  document.getElementById('dirOpenOnly').checked = false;
+  loadRestaurants();
+}
+
+document.getElementById('dirSearch').addEventListener('input', () => {
+  clearTimeout(dirTimer);
+  dirTimer = setTimeout(loadRestaurants, 240);
+});
+document.getElementById('dirCuisine').addEventListener('change', loadRestaurants);
+document.getElementById('dirSort').addEventListener('change', loadRestaurants);
+document.getElementById('dirOpenOnly').addEventListener('change', loadRestaurants);
+
+if (document.getElementById('dirSearch').value.trim()) {
+  loadRestaurants();
+}
+</script>
+{% endblock %}

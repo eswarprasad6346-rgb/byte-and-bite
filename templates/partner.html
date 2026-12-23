@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}Partner &amp; Cloud Ops Console — byte&amp;bite{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container" style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;">
+    <div>
+      <h1>Partner &amp; Operations Console</h1>
+      <p>Manage incoming order fulfillment, restaurants, menu items (CRUD), and DynamoDB status.</p>
+    </div>
+    {% if not current_user or current_user.role not in ['partner', 'admin'] %}
+    <button type="button" class="btn btn-primary btn-sm" onclick="BB.openModal('authModal')">Sign in as Partner/Admin to edit</button>
+    {% else %}
+    <span class="status-badge status-delivered" style="padding:7px 12px;">Signed in: {{ current_user.role|upper }}</span>
+    {% endif %}
+  </div>
+</div>
+
+<section class="section" style="padding-top:0;">
+  <div class="container">
+    {% if not current_user or current_user.role not in ['partner', 'admin'] %}
+    <div class="alert alert-warn">
+      Viewing in read-only mode. Creating/updating restaurants and menu items requires a <strong>Partner</strong> or <strong>Admin</strong> account (use the quick demo fill buttons in the Sign in modal).
+    </div>
+    {% endif %}
+
+    <div class="kpi-grid">
+      <div class="kpi-card"><span>Total Revenue</span><strong>₹{{ '%.0f'|format(metrics.total_revenue) }}</strong></div>
+      <div class="kpi-card"><span>Active Orders</span><strong>{{ metrics.active_orders }}</strong></div>
+      <div class="kpi-card"><span>Open Kitchens</span><strong>{{ metrics.open_restaurants }} / {{ metrics.total_restaurants }}</strong></div>
+      <div class="kpi-card"><span>SNS Alerts Sent</span><strong>{{ metrics.total_notifications }}</strong></div>
+    </div>
+
+    <div class="tabs-bar">
+      <button type="button" class="tab-btn active" data-tab="orders-tab" onclick="switchTab(this)">Live Orders ({{ orders|length }})</button>
+      <button type="button" class="tab-btn" data-tab="menu-tab" onclick="switchTab(this)">Menu CRUD ({{ menu_items|length }})</button>
+      <button type="button" class="tab-btn" data-tab="rest-tab" onclick="switchTab(this)">Restaurants CRUD ({{ restaurants|length }})</button>
+      <button type="button" class="tab-btn" data-tab="cloud-tab" onclick="switchTab(this)">AWS &amp; DynamoDB</button>
+    </div>
+
+    <!-- Orders Tab -->
+    <div class="tab-panel active" id="orders-tab">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Customer</th>
+              <th>Kitchen</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Update &amp; Trigger SNS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in orders %}
+            <tr>
+              <td class="mono"><a href="{{ url_for('page_order_detail', order_id=o.order_id) }}" style="color:var(--accent);font-weight:700;">{{ o.order_id }}</a></td>
+              <td>{{ o.customer_name }}<div style="font-size:0.78rem;color:var(--ink-muted);">{{ o.customer_email }}</div></td>
+              <td>{{ o.restaurant_name }}<div style="font-size:0.78rem;color:var(--ink-muted);">{{ o['items']|length }} item(s)</div></td>
+              <td><strong>₹{{ '%.2f'|format(o.total) }}</strong></td>
+              <td><span class="status-badge status-{{ o.status|lower|replace(' ', '-') }}">{{ o.status }}</span></td>
+              <td>
+                {% if o.status in ['Delivered', 'Cancelled'] %}
+                <span style="font-size:0.8rem;color:var(--ink-muted);">Completed</span>
+                {% else %}
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <select class="select" style="width:auto;padding:6px 10px;font-size:0.82rem;" id="stSel-{{ o.order_id }}">
+                    {% for st in order_statuses %}
+                    <option value="{{ st }}" {{ 'selected' if st == o.status else '' }}>{{ st }}</option>
+                    {% endfor %}
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                  <button type="button" class="btn btn-dark btn-sm" onclick="updateOrderStatus('{{ o.order_id }}')">Update</button>
+                </div>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center;color:var(--ink-muted);">No orders placed yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Menu CRUD Tab -->
+    <div class="tab-panel" id="menu-tab">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <h3 style="margin:0;">Manage Menu Dishes</h3>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openMenuModal()">+ Add Dish</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dish</th>
+              <th>Kitchen</th>
+              <th>Category</th>
+              <th>Price</th>
+              <th>Available</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in menu_items %}
+            <tr>
+              <td>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="diet-dot {{ '' if m.is_veg else 'nonveg' }}"></span>
+                  <strong>{{ m.name }}</strong>
+                </div>
+              </td>
+              <td>{{ rest_map.get(m.restaurant_id, m.restaurant_id) }}</td>
+              <td>{{ m.category }}</td>
+              <td><strong>₹{{ m.price|int }}</strong></td>
+              <td>
+                <button type="button" class="status-badge {{ 'status-delivered' if m.is_available else 'status-cancelled' }}" style="border:none;cursor:pointer;" onclick="toggleDishAvail('{{ m.item_id }}', '{{ m.restaurant_id }}', {{ 'false' if m.is_available else 'true' }})">
+                  {{ 'Available' if m.is_available else 'Sold Out' }}
+                </button>
+              </td>
+              <td>
+                <button type="button" class="btn btn-danger btn-sm" onclick="deleteDish('{{ m.item_id }}', '{{ m.restaurant_id }}', '{{ m.name|e }}')">Delete</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Restaurants CRUD Tab -->
+    <div class="tab-panel" id="rest-tab">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+        <h3 style="margin:0;">Manage Partner Kitchens</h3>
+        <button type="button" class="btn btn-primary btn-sm" onclick="BB.openModal('restModal')">+ Add Kitchen</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Kitchen</th>
+              <th>Cuisine</th>
+              <th>ETA / Fee</th>
+              <th>Rating</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in restaurants %}
+            <tr>
+              <td>
+                <strong><a href="{{ url_for('page_restaurant_detail', restaurant_id=r.restaurant_id) }}">{{ r.name }}</a></strong>
+                <div style="font-size:0.78rem;color:var(--ink-muted);">{{ r.address }}</div>
+              </td>
+              <td>{{ r.cuisine }}</td>
+              <td>{{ r.delivery_time_min }} min · ₹{{ r.delivery_fee|int }}</td>
+              <td><span class="rating-pill">★ {{ r.rating }}</span></td>
+              <td>
+                <button type="button" class="status-badge {{ 'status-delivered' if r.is_open else 'status-cancelled' }}" style="border:none;cursor:pointer;" onclick="toggleRestOpen('{{ r.restaurant_id }}', {{ 'false' if r.is_open else 'true' }})">
+                  {{ 'Open' if r.is_open else 'Closed' }}
+                </button>
+              </td>
+              <td>
+                <button type="button" class="btn btn-danger btn-sm" onclick="deleteRest('{{ r.restaurant_id }}', '{{ r.name|e }}')">Delete</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- AWS & DynamoDB Tab -->
+    <div class="tab-panel" id="cloud-tab">
+      <div class="card" style="margin-bottom:18px;">
+        <h3 class="card-title">Cloud Runtime Configuration</h3>
+        <div class="notif-meta-grid" style="margin-top:0;padding-top:0;border-top:none;">
+          <div>Active Mode<code style="font-size:0.86rem;font-weight:700;">{{ app_mode|upper }}</code></div>
+          <div>AWS Region<code style="font-size:0.86rem;">{{ aws_region }}</code></div>
+          <div>SNS Topic ARN<code>{{ sns_topic_arn or 'Not set (local simulation active)' }}</code></div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Logical Entity</th>
+              <th>DynamoDB Table Env Name</th>
+              <th>Partition Key (PK)</th>
+              <th>Sort Key (SK)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Users</td><td class="mono">{{ table_names.users }}</td><td class="mono">user_id (S)</td><td class="mono">— (GSI: email-index)</td></tr>
+            <tr><td>Restaurants</td><td class="mono">{{ table_names.restaurants }}</td><td class="mono">restaurant_id (S)</td><td class="mono">—</td></tr>
+            <tr><td>Menu Items</td><td class="mono">{{ table_names.menu_items }}</td><td class="mono">restaurant_id (S)</td><td class="mono">item_id (S)</td></tr>
+            <tr><td>Orders</td><td class="mono">{{ table_names.orders }}</td><td class="mono">order_id (S)</td><td class="mono">— (GSI: user_id-index)</td></tr>
+            <tr><td>Reviews</td><td class="mono">{{ table_names.reviews }}</td><td class="mono">restaurant_id (S)</td><td class="mono">review_id (S)</td></tr>
+            <tr><td>SNS Notifications</td><td class="mono">{{ table_names.notifications }}</td><td class="mono">notification_id (S)</td><td class="mono">—</td></tr>
+            <tr><td>Carts</td><td class="mono">{{ table_names.carts }}</td><td class="mono">cart_id (S)</td><td class="mono">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Add Menu Dish Modal -->
+<div class="modal modal-wide" id="menuModal" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h3>Add Menu Dish</h3>
+    <button type="button" class="close-btn" onclick="BB.closeAllOverlays()">×</button>
+  </div>
+  <div class="modal-body">
+    <form id="menuForm" onsubmit="createDish(event)">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="mRest">Kitchen</label>
+          <select id="mRest" class="select" required>
+            {% for r in restaurants %}
+            <option value="{{ r.restaurant_id }}">{{ r.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="mCategory">Category</label>
+          <input type="text" id="mCategory" class="input" placeholder="Signatures" required>
+        </div>
+        <div class="form-group">
+          <label for="mName">Dish Name</label>
+          <input type="text" id="mName" class="input" placeholder="Truffle Garlic Bread" required>
+        </div>
+        <div class="form-group">
+          <label for="mPrice">Price (₹)</label>
+          <input type="number" id="mPrice" class="input" min="1" step="1" placeholder="299" required>
+        </div>
+        <div class="form-group full">
+          <label for="mDesc">Description</label>
+          <textarea id="mDesc" class="textarea" placeholder="Short appetizing description..."></textarea>
+        </div>
+      </div>
+      <div class="check-row" style="margin-bottom:16px;">
+        <label class="check-label"><input type="checkbox" id="mVeg" checked> Vegetarian</label>
+        <label class="check-label"><input type="checkbox" id="mSpicy"> Spicy</label>
+        <label class="check-label"><input type="checkbox" id="mBest"> Bestseller</label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Save Dish</button>
+    </form>
+  </div>
+</div>
+
+<!-- Add Restaurant Modal -->
+<div class="modal modal-wide" id="restModal" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h3>Add Partner Kitchen</h3>
+    <button type="button" class="close-btn" onclick="BB.closeAllOverlays()">×</button>
+  </div>
+  <div class="modal-body">
+    <form id="restForm" onsubmit="createRest(event)">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="rName">Kitchen Name</label>
+          <input type="text" id="rName" class="input" placeholder="Taco Barrio" required>
+        </div>
+        <div class="form-group">
+          <label for="rCuisine">Cuisine</label>
+          <input type="text" id="rCuisine" class="input" placeholder="Mexican & Grill" required>
+        </div>
+        <div class="form-group">
+          <label for="rEta">Delivery Time (mins)</label>
+          <input type="number" id="rEta" class="input" value="25" min="10" required>
+        </div>
+        <div class="form-group">
+          <label for="rFee">Delivery Fee (₹)</label>
+          <input type="number" id="rFee" class="input" value="30" min="0" required>
+        </div>
+        <div class="form-group full">
+          <label for="rTagline">Tagline</label>
+          <input type="text" id="rTagline" class="input" placeholder="Crisp birria tacos & fresh guacamole made daily">
+        </div>
+        <div class="form-group full">
+          <label for="rAddress">Address</label>
+          <input type="text" id="rAddress" class="input" placeholder="100 Feet Road, Indiranagar">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Create Kitchen</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function switchTab(btn) {
+  const target = btn.dataset.tab;
+  document.querySelectorAll('.tabs-bar .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(target)?.classList.add('active');
+}
+
+if (window.location.hash === '#cloud-tab') {
+  const cloudBtn = document.querySelector('[data-tab="cloud-tab"]');
+  if (cloudBtn) switchTab(cloudBtn);
+}
+
+function openMenuModal() {
+  BB.openModal('menuModal');
+}
+
+async function updateOrderStatus(orderId) {
+  const sel = document.getElementById(`stSel-${orderId}`);
+  const status = sel.value;
+  try {
+    const res = await BB.api(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    });
+    BB.toast(`${res.message} SNS alert triggered.`, 'success');
+    setTimeout(() => window.location.reload(), 400);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function createDish(e) {
+  e.preventDefault();
+  try {
+    const res = await BB.api('/api/menu', {
+      method: 'POST',
+      body: JSON.stringify({
+        restaurant_id: document.getElementById('mRest').value,
+        category: document.getElementById('mCategory').value.trim(),
+        name: document.getElementById('mName').value.trim(),
+        price: Number(document.getElementById('mPrice').value),
+        description: document.getElementById('mDesc').value.trim(),
+        is_veg: document.getElementById('mVeg').checked,
+        is_spicy: document.getElementById('mSpicy').checked,
+        is_bestseller: document.getElementById('mBest').checked,
+      }),
+    });
+    BB.toast(res.message, 'success');
+    setTimeout(() => window.location.reload(), 350);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function toggleDishAvail(itemId, restId, avail) {
+  try {
+    await BB.api(`/api/menu/${encodeURIComponent(itemId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ restaurant_id: restId, is_available: avail }),
+    });
+    BB.toast('Availability updated', 'success');
+    setTimeout(() => window.location.reload(), 250);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function deleteDish(itemId, restId, name) {
+  if (!window.confirm(`Delete "${name}" from the menu?`)) return;
+  try {
+    await BB.api(`/api/menu/${encodeURIComponent(itemId)}?restaurant_id=${encodeURIComponent(restId)}`, { method: 'DELETE' });
+    BB.toast('Dish deleted', 'success');
+    setTimeout(() => window.location.reload(), 250);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function createRest(e) {
+  e.preventDefault();
+  try {
+    const res = await BB.api('/api/restaurants', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('rName').value.trim(),
+        cuisine: document.getElementById('rCuisine').value.trim(),
+        delivery_time_min: Number(document.getElementById('rEta').value),
+        delivery_fee: Number(document.getElementById('rFee').value),
+        tagline: document.getElementById('rTagline').value.trim(),
+        address: document.getElementById('rAddress').value.trim(),
+      }),
+    });
+    BB.toast(res.message, 'success');
+    setTimeout(() => window.location.reload(), 350);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function toggleRestOpen(restId, isOpen) {
+  try {
+    await BB.api(`/api/restaurants/${encodeURIComponent(restId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ is_open: isOpen }),
+    });
+    BB.toast('Kitchen status updated', 'success');
+    setTimeout(() => window.location.reload(), 250);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function deleteRest(restId, name) {
+  if (!window.confirm(`Delete "${name}" and all its menu items?`)) return;
+  try {
+    await BB.api(`/api/restaurants/${encodeURIComponent(restId)}`, { method: 'DELETE' });
+    BB.toast('Kitchen deleted', 'success');
+    setTimeout(() => window.location.reload(), 250);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+</script>
+{% endblock %}

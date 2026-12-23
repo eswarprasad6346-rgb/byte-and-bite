@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Orders &amp; Live Tracking — byte&amp;bite{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container" style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;">
+    <div>
+      <h1>Your Orders</h1>
+      <p>Track active deliveries live or reorder past favorites in one click.</p>
+    </div>
+    <div class="chip-row">
+      <button type="button" class="filter-chip active" data-st="all" onclick="filterOrders(this)">All</button>
+      <button type="button" class="filter-chip" data-st="Placed" onclick="filterOrders(this)">Placed</button>
+      <button type="button" class="filter-chip" data-st="Preparing" onclick="filterOrders(this)">Preparing</button>
+      <button type="button" class="filter-chip" data-st="Out for Delivery" onclick="filterOrders(this)">On the way</button>
+      <button type="button" class="filter-chip" data-st="Delivered" onclick="filterOrders(this)">Delivered</button>
+    </div>
+  </div>
+</div>
+
+<section class="section" style="padding-top:0;">
+  <div class="container" id="ordersContainer">
+    {% for o in orders %}
+    <article class="order-card" data-status="{{ o.status }}">
+      <div class="order-card-head">
+        <div>
+          <div class="mono" style="font-size:0.78rem;color:var(--ink-muted);font-weight:700;">{{ o.order_id }}</div>
+          <h3 style="margin:2px 0 0;font-size:1.15rem;">
+            <a href="{{ url_for('page_restaurant_detail', restaurant_id=o.restaurant_id) }}">{{ o.restaurant_name }}</a>
+          </h3>
+          <div style="font-size:0.8rem;color:var(--ink-muted);">{{ o.created_at[:16].replace('T', ' ') }} UTC · {{ o.payment_method }}</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="status-badge status-{{ o.status|lower|replace(' ', '-') }}">{{ o.status }}</span>
+          {% if o.eta_minutes and o.status not in ['Delivered', 'Cancelled'] %}
+          <div style="font-size:0.8rem;color:var(--ink-secondary);font-weight:700;margin-top:6px;">ETA ~{{ o.eta_minutes }} mins</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="order-items-inline">
+        {% for i in o['items'] %}
+        <span style="margin-right:12px;"><strong>{{ i.quantity }}×</strong> {{ i.name }}</span>
+        {% endfor %}
+      </div>
+
+      <div class="order-card-foot">
+        <div>
+          <span style="font-size:0.82rem;color:var(--ink-muted);">Total paid:</span>
+          <strong style="font-size:1.05rem;margin-left:4px;">₹{{ '%.2f'|format(o.total) }}</strong>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="BB.reorder('{{ o.order_id }}')">Reorder</button>
+          <a href="{{ url_for('page_order_detail', order_id=o.order_id) }}" class="btn btn-primary btn-sm">Track Order →</a>
+        </div>
+      </div>
+    </article>
+    {% else %}
+    <div class="empty-state">
+      <h3>No orders yet</h3>
+      <p>Your delicious order history will appear here once you check out.</p>
+      <a href="{{ url_for('page_restaurants') }}" class="btn btn-primary">Browse Restaurants</a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterOrders(btn) {
+  const st = btn.dataset.st;
+  document.querySelectorAll('.chip-row .filter-chip').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#ordersContainer .order-card').forEach(card => {
+    card.style.display = (st === 'all' || card.dataset.status === st) ? 'block' : 'none';
+  });
+}
+</script>
+{% endblock %}

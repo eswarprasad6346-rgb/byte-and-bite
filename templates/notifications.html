@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}SNS Alert Feed &amp; AWS Status — byte&amp;bite{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container">
+    <h1>Amazon SNS Alert Feed &amp; Cloud Status</h1>
+    <p>Inspect every order notification payload and verify live DynamoDB / IAM / SNS integration state.</p>
+  </div>
+</div>
+
+<section class="section" style="padding-top:0;">
+  <div class="container">
+    <div class="card" style="margin-bottom:22px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <span class="mode-chip {{ 'is-aws' if health.mode == 'aws' else '' }}" style="margin-bottom:8px;">
+            <span class="dot"></span>
+            {{ 'AWS Live Mode' if health.mode == 'aws' else 'Local Demo Mode' }}
+          </span>
+          <p style="margin:6px 0 0;color:var(--ink-secondary);font-size:0.9rem;">{{ health.status_reason }}</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="sendTestAlert()">Send Test SNS Alert</button>
+      </div>
+      <div class="notif-meta-grid">
+        <div>AWS Region<code>{{ health.aws_region }}</code></div>
+        <div>SNS Topic ARN<code>{{ health.sns_topic_arn }}</code></div>
+        <div>Storage Backend<code>{{ health.local_store_path or 'Amazon DynamoDB (7 tables)' }}</code></div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+      <div class="chip-row">
+        <button type="button" class="filter-chip active" data-ev="all" onclick="filterNotifs(this)">All Events</button>
+        <button type="button" class="filter-chip" data-ev="ORDER_PLACED" onclick="filterNotifs(this)">Placed</button>
+        <button type="button" class="filter-chip" data-ev="ORDER_PREPARING" onclick="filterNotifs(this)">Preparing</button>
+        <button type="button" class="filter-chip" data-ev="ORDER_OUT_FOR_DELIVERY" onclick="filterNotifs(this)">Dispatched</button>
+        <button type="button" class="filter-chip" data-ev="ORDER_DELIVERED" onclick="filterNotifs(this)">Delivered</button>
+        <button type="button" class="filter-chip" data-ev="TEST_ALERT" onclick="filterNotifs(this)">Test Alerts</button>
+      </div>
+      <span style="font-size:0.84rem;color:var(--ink-muted);" id="notifCount">{{ notifications|length }} event(s)</span>
+    </div>
+
+    <div id="notifList">
+      {% for n in notifications %}
+      <article class="notif-card" data-ev="{{ n.event_type }}">
+        <div class="notif-head">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="mono" style="font-weight:700;font-size:0.82rem;color:var(--accent);">{{ n.event_type }}</span>
+            <span class="status-badge status-{{ n.status|lower }}">{{ n.status }}</span>
+            <span style="font-size:0.78rem;color:var(--ink-muted);">{{ n.channel }}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:0.78rem;color:var(--ink-muted);">{{ n.created_at[:19].replace('T', ' ') }} UTC</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="removeNotif('{{ n.notification_id }}')">Delete</button>
+          </div>
+        </div>
+        <h4 style="margin:0 0 4px;">{{ n.subject }}</h4>
+        <p style="margin:0;font-size:0.9rem;color:var(--ink-secondary);">{{ n.message }}</p>
+        <div class="notif-meta-grid">
+          <div>Recipient<code>{{ n.recipient }}</code></div>
+          <div>SNS Message ID<code>{{ n.sns_message_id or '—' }}</code></div>
+          <div>Order ID<code>{% if n.order_id %}<a href="{{ url_for('page_order_detail', order_id=n.order_id) }}" style="color:var(--accent);">{{ n.order_id }}</a>{% else %}—{% endif %}</code></div>
+        </div>
+        <pre class="payload-pre">{{ n.attributes|tojson(indent=2) }}</pre>
+      </article>
+      {% else %}
+      <div class="empty-state">
+        <h3>No SNS notifications yet</h3>
+        <p>Place an order or click "Send Test SNS Alert" to trigger your first event.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterNotifs(btn) {
+  const ev = btn.dataset.ev;
+  document.querySelectorAll('.chip-row .filter-chip').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  let shown = 0;
+  document.querySelectorAll('#notifList .notif-card').forEach(card => {
+    const match = ev === 'all' || card.dataset.ev === ev;
+    card.style.display = match ? 'block' : 'none';
+    if (match) shown++;
+  });
+  document.getElementById('notifCount').textContent = `${shown} event(s)`;
+}
+
+async function sendTestAlert() {
+  try {
+    const res = await BB.api('/api/notifications/test', {
+      method: 'POST',
+      body: JSON.stringify({
+        subject: '[byte&bite] Live SNS Verification Alert',
+        message: 'Connectivity verification triggered from the SNS Alert Feed console.',
+      }),
+    });
+    BB.toast(res.message, 'success');
+    setTimeout(() => window.location.reload(), 350);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+
+async function removeNotif(id) {
+  try {
+    await BB.api(`/api/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    BB.toast('Notification deleted');
+    setTimeout(() => window.location.reload(), 200);
+  } catch (err) {
+    BB.toast(err.message, 'error');
+  }
+}
+</script>
+{% endblock %}
